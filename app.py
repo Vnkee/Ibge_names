@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-import api_ibge as api
+import IBGE as api
 
 st.set_page_config(page_title="Nomes no Brasil", page_icon="📊", layout="wide")
 
