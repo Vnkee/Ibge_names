@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-import IBGE as api
+import api_ibge as api
 
 st.set_page_config(page_title="Nomes no Brasil", page_icon="📊", layout="wide")
 
@@ -36,21 +36,17 @@ def grafico_barras(dados, titulo, eixo_x):
 
 
 def grafico_comparacao(series):
-    """Um gráfico de linha separado para cada nome, lado a lado
-    (em telas pequenas as colunas empilham)."""
+    """Gráfico de linhas a partir de {nome: {década: frequência}}."""
     decadas = api.ordenar_decadas({d for s in series.values() for d in s})
-    itens = list(series.items())
-    for i in range(0, len(itens), 2):  # 2 gráficos por linha
-        colunas = st.columns(2)
-        for coluna, (nome, serie) in zip(colunas, itens[i:i + 2]):
-            df = pd.DataFrame({
-                "Década": decadas,
-                "Pessoas": [serie.get(d, 0) for d in decadas],  # sem dado = 0
-            })
-            fig = px.line(df, x="Década", y="Pessoas", markers=True,
-                          title=nome.title())
-            fig.update_xaxes(categoryorder="array", categoryarray=decadas)
-            coluna.plotly_chart(fig, width="stretch")
+    linhas = [
+        {"Década": d, "Nome": n.title(), "Pessoas": s.get(d, 0)}  # sem dado = 0
+        for n, s in series.items()
+        for d in decadas
+    ]
+    fig = px.line(pd.DataFrame(linhas), x="Década", y="Pessoas", color="Nome",
+                  markers=True, title="Comparação por década")
+    fig.update_xaxes(categoryorder="array", categoryarray=decadas)
+    st.plotly_chart(fig, width="stretch")
 
 
 # ---------- Abas ----------
@@ -98,17 +94,16 @@ def aba_pesquisa():
 
 
 def aba_comparacao():
-    texto = st.text_input("Nomes separados por vírgula", key="comparar",
-                          placeholder="Ex.: Ana, Maria, Joana")
-    if not texto:
-        st.info("Informe pelo menos dois nomes.")
+    # Um campo para cada nome (um embaixo do outro)
+    texto1 = st.text_input("Primeiro nome", key="comparar1", placeholder="Ex.: Ana")
+    texto2 = st.text_input("Segundo nome", key="comparar2", placeholder="Ex.: Maria")
+    if not texto1 or not texto2:
+        st.info("Preencha os dois nomes para comparar.")
         return
     try:
-        # dict.fromkeys remove repetidos mantendo a ordem
-        nomes = list(dict.fromkeys(
-            api.normalizar_nome(n) for n in texto.split(",") if n.strip()))
-        if len(nomes) < 2:
-            st.warning("Informe pelo menos dois nomes diferentes.")
+        nomes = [api.normalizar_nome(texto1), api.normalizar_nome(texto2)]
+        if nomes[0] == nomes[1]:
+            st.warning("Informe dois nomes diferentes.")
             return
 
         series = {}
@@ -119,7 +114,7 @@ def aba_comparacao():
             else:
                 st.warning(f"“{nome.title()}” não encontrado ou sem dados.")
         if len(series) < 2:
-            st.error("É preciso ao menos dois nomes com dados para comparar.")
+            st.error("É preciso que os dois nomes tenham dados para comparar.")
             return
 
         colunas = st.columns(len(series))
