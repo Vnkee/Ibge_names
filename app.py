@@ -1,4 +1,4 @@
-#Interface
+"""Interface web (Streamlit) da análise de nomes do IBGE."""
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -36,17 +36,21 @@ def grafico_barras(dados, titulo, eixo_x):
 
 
 def grafico_comparacao(series):
-    """Gráfico de linhas a partir de {nome: {década: frequência}}."""
+    """Um gráfico de linha separado para cada nome, lado a lado
+    (em telas pequenas as colunas empilham)."""
     decadas = api.ordenar_decadas({d for s in series.values() for d in s})
-    linhas = [
-        {"Década": d, "Nome": n.title(), "Pessoas": s.get(d, 0)}  # sem dado = 0
-        for n, s in series.items()
-        for d in decadas
-    ]
-    fig = px.line(pd.DataFrame(linhas), x="Década", y="Pessoas", color="Nome",
-                  markers=True, title="Comparação por década")
-    fig.update_xaxes(categoryorder="array", categoryarray=decadas)
-    st.plotly_chart(fig, width="stretch")
+    itens = list(series.items())
+    for i in range(0, len(itens), 2):  # 2 gráficos por linha
+        colunas = st.columns(2)
+        for coluna, (nome, serie) in zip(colunas, itens[i:i + 2]):
+            df = pd.DataFrame({
+                "Década": decadas,
+                "Pessoas": [serie.get(d, 0) for d in decadas],  # sem dado = 0
+            })
+            fig = px.line(df, x="Década", y="Pessoas", markers=True,
+                          title=nome.title())
+            fig.update_xaxes(categoryorder="array", categoryarray=decadas)
+            coluna.plotly_chart(fig, width="stretch")
 
 
 # ---------- Abas ----------
