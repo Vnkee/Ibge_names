@@ -94,9 +94,10 @@ def aba_pesquisa():
 
 
 def aba_comparacao():
-    # Um campo para cada nome (um embaixo do outro)
-    texto1 = st.text_input("Primeiro nome", key="comparar1", placeholder="Ex.: Ana")
-    texto2 = st.text_input("Segundo nome", key="comparar2", placeholder="Ex.: Maria")
+    # Um campo para cada nome, lado a lado (no celular empilham sozinhos)
+    campo1, campo2 = st.columns(2)
+    texto1 = campo1.text_input("Primeiro nome", key="comparar1", placeholder="Ex.: Ana")
+    texto2 = campo2.text_input("Segundo nome", key="comparar2", placeholder="Ex.: Maria")
     if not texto1 or not texto2:
         st.info("Preencha os dois nomes para comparar.")
         return
