@@ -15,7 +15,7 @@ class ErroConsulta(Exception):
     """Erro com mensagem pronta para mostrar ao usuário."""
 
 
-# ---------- Requisição HTTP ----------
+#Mensagem de tratamento,de der erro
 def requisitar_json(url, parametros=None):
     """Faz um GET e devolve o JSON, tratando falhas."""
     try:
@@ -32,7 +32,7 @@ def requisitar_json(url, parametros=None):
         raise ErroConsulta("Não foi possível ler a resposta da API.")
 
 
-# ---------- Tratamento de texto ----------
+#Tratamento de nome digitado para busca
 def normalizar_nome(texto):
     """Remove espaços e acentos: ' João ' -> 'joao'."""
     sem_acento = unicodedata.normalize("NFKD", texto.strip().lower())
@@ -60,17 +60,17 @@ def ordenar_decadas(rotulos):
     return sorted(rotulos, key=lambda r: (not r.startswith("Antes"), r))
 
 
-# ---------- Frequência por década ----------
+#Serve para monta a URL com os parâmetros opcionais, faz a requisição e transforma o JSON em {década: pessoas}.
 def buscar_decadas(nome, localidade=None, sexo=None):
-    """Devolve {década: frequência}. Dicionário vazio = sem dados.
-    sexo: 'M', 'F' ou None (os dois juntos)."""
+    """Devolve {década: frequência}.
+    sexo: 'M', 'F'"""
     parametros = {}
     if localidade:
         parametros["localidade"] = localidade
     if sexo:
         parametros["sexo"] = sexo
     dados = requisitar_json(URL_NOMES.format(nome), parametros or None)
-    if not dados:  # a API responde [] quando não encontra o nome
+    if not dados:  # a API responde [] se não achar
         return {}
     return {formatar_periodo(r["periodo"]): r["frequencia"] for r in dados[0]["res"]}
 
@@ -79,7 +79,7 @@ def total(decadas):
     return sum(decadas.values())
 
 
-# ---------- Sexo ----------
+#consulta os dois sexos ao mesmo tempo e calcula qual tem mais registros e a porcentagem.
 def buscar_por_sexo(nome):
     """A API não diz se o nome é masculino ou feminino; por isso
     consultamos duas vezes (sexo=M e sexo=F) e comparamos.
@@ -99,7 +99,7 @@ def sexo_predominante(por_sexo):
     return sexo, totais[sexo] / soma * 100
 
 
-# ---------- Distribuição geográfica ----------
+#busca o total de cada estado. Tenta primeiro uma única requisição (groupBy=UF); se der problema, consulta os 27 estados um a um.
 def buscar_estados():
     return requisitar_json(URL_ESTADOS)
 

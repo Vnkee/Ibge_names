@@ -15,9 +15,7 @@ CORES_REGIAO = {"Norte": "#54A24B", "Nordeste": "#F58518", "Centro-Oeste": "#EEC
                 "Sudeste": "#4C78A8", "Sul": "#B279A2"}
 
 
-# ---------- Consultas com cache ----------
-# O Streamlit reexecuta o script a cada clique; o cache evita repetir
-# requisições iguais à API (guarda o resultado por 1 hora).
+#Requisições iguais à API devolve a resposta guardada sem chamar a API(guarda o resultado por 1 hora).
 @st.cache_data(ttl=3600, show_spinner=False)
 def obter_decadas(nome):
     return api.buscar_decadas(nome)
@@ -38,7 +36,7 @@ def obter_por_estado(nome):
     return api.buscar_por_estado(nome, obter_estados())
 
 
-# ---------- Gráficos (Plotly) ----------
+#Gráficos (Plotly)
 def exibir(fig, altura=380):
     """Padrão visual aplicado a todos os gráficos."""
     fig.update_layout(
@@ -46,7 +44,7 @@ def exibir(fig, altura=380):
         height=altura,
         margin=dict(l=10, r=10, t=50, b=10),
         plot_bgcolor="rgba(0,0,0,0)",
-        legend=dict(orientation="h", y=-0.2),  # legenda embaixo: melhor no celular
+        legend=dict(orientation="h", y=-0.2),
     )
     fig.update_yaxes(gridcolor="rgba(128,128,128,0.2)")
     st.plotly_chart(fig, width="stretch")
@@ -68,13 +66,13 @@ def grafico_sexo(por_sexo):
     """Rosca com o total por sexo + linhas por década para cada sexo."""
     totais = {s: api.total(d) for s, d in por_sexo.items()}
 
-    # Uma legenda só, acima dos dois gráficos (vale para a rosca e para as linhas)
+    # Uma legenda só, acima dos dois gráficos
     legenda = " &nbsp;&nbsp; ".join(
         f"<span style='color:{cor}; font-size:1.2em'>■</span> {sexo}"
         for sexo, cor in CORES_SEXO.items())
     st.markdown(legenda, unsafe_allow_html=True)
 
-    col1, col2 = st.columns([1, 2])  # em telas pequenas as colunas empilham
+    col1, col2 = st.columns([1, 2])
     with col1:
         fig = px.pie(names=list(totais), values=list(totais.values()), hole=0.55,
                      color=list(totais), color_discrete_map=CORES_SEXO,
@@ -140,7 +138,7 @@ def grafico_comparacao(series):
     exibir(fig)
 
 
-# ---------- Seções da aba de pesquisa ----------
+#Seções pesquisa
 def secao_geografica(nome):
     """Total de pessoas por região e por estado."""
     with st.spinner("Consultando os estados..."):
@@ -165,7 +163,7 @@ def secao_geografica(nome):
                      width="stretch", hide_index=True)
 
 
-# ---------- Abas ----------
+#É o que decide o que aparece na tela
 def aba_pesquisa():
     nome_digitado = st.text_input("Digite um nome próprio", key="busca",
                                   placeholder="Ex.: Maria, João, Ariel")
@@ -201,7 +199,6 @@ def aba_pesquisa():
 
 
 def aba_comparacao():
-    # Um campo para cada nome, lado a lado (no celular empilham sozinhos)
     campo1, campo2 = st.columns(2)
     texto1 = campo1.text_input("Primeiro nome", key="comparar1", placeholder="Ex.: Ana")
     texto2 = campo2.text_input("Segundo nome", key="comparar2", placeholder="Ex.: Maria")
