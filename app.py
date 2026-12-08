@@ -7,6 +7,13 @@ import IBGE as api
 
 st.set_page_config(page_title="Nomes no Brasil", page_icon="📊", layout="wide")
 
+# ---------- Cores ----------
+COR_PRINCIPAL = "#4C78A8"
+CORES_NOMES = ["#4C78A8", "#F58518", "#54A24B", "#B279A2"]
+CORES_SEXO = {"Masculino": "#4C78A8", "Feminino": "#E45756"}
+CORES_REGIAO = {"Norte": "#54A24B", "Nordeste": "#F58518", "Centro-Oeste": "#EECA3B",
+                "Sudeste": "#4C78A8", "Sul": "#B279A2"}
+
 
 # ---------- Consultas com cache ----------
 # O Streamlit reexecuta o script a cada clique; o cache evita repetir
@@ -14,6 +21,11 @@ st.set_page_config(page_title="Nomes no Brasil", page_icon="📊", layout="wide"
 @st.cache_data(ttl=3600, show_spinner=False)
 def obter_decadas(nome):
     return api.buscar_decadas(nome)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def obter_por_sexo(nome):
+    return api.buscar_por_sexo(nome)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -27,12 +39,86 @@ def obter_por_estado(nome):
 
 
 # ---------- Gráficos (Plotly) ----------
-def grafico_barras(dados, titulo, eixo_x):
-    """Gráfico de barras a partir de {rótulo: valor}."""
-    df = pd.DataFrame({eixo_x: list(dados.keys()), "Pessoas": list(dados.values())})
-    fig = px.bar(df, x=eixo_x, y="Pessoas", title=titulo)
-    fig.update_xaxes(categoryorder="array", categoryarray=list(dados.keys()))
+def exibir(fig, altura=380):
+    """Padrão visual aplicado a todos os gráficos."""
+    fig.update_layout(
+        separators=",.",                 # números no formato brasileiro: 1.234,5
+        height=altura,
+        margin=dict(l=10, r=10, t=50, b=10),
+        plot_bgcolor="rgba(0,0,0,0)",
+        legend=dict(orientation="h", y=-0.2),  # legenda embaixo: melhor no celular
+    )
+    fig.update_yaxes(gridcolor="rgba(128,128,128,0.2)")
     st.plotly_chart(fig, width="stretch")
+
+
+def grafico_linha_decadas(decadas, titulo):
+    """Linha suave com área preenchida: mostra a evolução por década."""
+    ordem = api.ordenar_decadas(decadas)
+    df = pd.DataFrame({"Década": ordem, "Pessoas": [decadas[d] for d in ordem]})
+    fig = px.area(df, x="Década", y="Pessoas", title=titulo, markers=True)
+    fig.update_traces(line_shape="spline", line_color=COR_PRINCIPAL,
+                      fillcolor="rgba(76,120,168,0.15)",
+                      hovertemplate="%{x}<br><b>%{y:,d}</b> pessoas<extra></extra>")
+    fig.update_xaxes(title="Década de nascimento")
+    exibir(fig)
+
+
+def grafico_sexo(por_sexo):
+    """Rosca com o total por sexo + linhas por década para cada sexo."""
+    totais = {s: api.total(d) for s, d in por_sexo.items()}
+
+    # Uma legenda só, acima dos dois gráficos (vale para a rosca e para as linhas)
+    legenda = " &nbsp;&nbsp; ".join(
+        f"<span style='color:{cor}; font-size:1.2em'>■</span> {sexo}"
+        for sexo, cor in CORES_SEXO.items())
+    st.markdown(legenda, unsafe_allow_html=True)
+
+    col1, col2 = st.columns([1, 2])  # em telas pequenas as colunas empilham
+    with col1:
+        fig = px.pie(names=list(totais), values=list(totais.values()), hole=0.55,
+                     color=list(totais), color_discrete_map=CORES_SEXO,
+                     title="Total por sexo")
+        fig.update_traces(textinfo="percent",
+                          hovertemplate="%{label}: <b>%{value:,d}</b> pessoas<extra></extra>")
+        fig.update_layout(showlegend=False)
+        exibir(fig)
+    with col2:
+        decadas = api.ordenar_decadas({d for s in por_sexo.values() for d in s})
+        linhas = [{"Década": d, "Sexo": s, "Pessoas": v.get(d, 0)}  # sem dado = 0
+                  for s, v in por_sexo.items() for d in decadas]
+        fig = px.line(pd.DataFrame(linhas), x="Década", y="Pessoas", color="Sexo",
+                      markers=True, line_shape="spline",
+                      color_discrete_map=CORES_SEXO, title="Por sexo e década")
+        # Ao passar o mouse em qualquer ponto da década, mostra os dois sexos juntos,
+        # só com o nome do sexo e o número de pessoas
+        fig.update_traces(hovertemplate="%{fullData.name}: <b>%{y:,d}</b> pessoas<extra></extra>")
+        fig.update_layout(hovermode="x unified", showlegend=False)
+        exibir(fig)
+
+
+def grafico_barras_horizontais(rotulos, valores, titulo, eixo, cores=None, formato=",d"):
+    """Barras horizontais ordenadas (maior em cima), com o valor escrito na barra."""
+    df = pd.DataFrame({eixo: rotulos, "Valor": valores})
+    fig = px.bar(df, x="Valor", y=eixo, orientation="h", title=titulo,
+                 text_auto=formato, color=eixo if cores else None,
+                 color_discrete_map=cores or {})
+    if not cores:
+        fig.update_traces(marker_color=COR_PRINCIPAL)
+    fig.update_layout(showlegend=False, yaxis={"categoryorder": "total ascending"})
+    fig.update_xaxes(title=None)
+    exibir(fig, altura=max(300, 32 * len(rotulos) + 80))
+
+
+def grafico_barras_verticais(rotulos, valores, titulo, eixo, formato=",d"):
+    """Barras em pé, na ordem recebida (do maior para o menor), com o valor no topo."""
+    df = pd.DataFrame({eixo: rotulos, "Valor": valores})
+    fig = px.bar(df, x=eixo, y="Valor", title=titulo, text_auto=formato)
+    fig.update_traces(marker_color=COR_PRINCIPAL, textposition="outside",
+                      cliponaxis=False)
+    fig.update_xaxes(title=None, categoryorder="array", categoryarray=rotulos)
+    fig.update_yaxes(title=None)
+    exibir(fig)
 
 
 def grafico_comparacao(series):
@@ -44,15 +130,45 @@ def grafico_comparacao(series):
         for d in decadas
     ]
     fig = px.line(pd.DataFrame(linhas), x="Década", y="Pessoas", color="Nome",
-                  markers=True, title="Comparação por década")
+                  markers=True, line_shape="spline",
+                  color_discrete_sequence=CORES_NOMES, title="Comparação por década")
     fig.update_xaxes(categoryorder="array", categoryarray=decadas)
-    st.plotly_chart(fig, width="stretch")
+    # Ao passar o mouse na década, mostra os dois nomes juntos,
+    # só com o nome e o número de pessoas
+    fig.update_traces(hovertemplate="%{fullData.name}: <b>%{y:,d}</b> pessoas<extra></extra>")
+    fig.update_layout(hovermode="x unified")
+    exibir(fig)
+
+
+# ---------- Seções da aba de pesquisa ----------
+def secao_geografica(nome):
+    """Total de pessoas por região e por estado."""
+    with st.spinner("Consultando os estados..."):
+        por_estado = obter_por_estado(nome)  # já vem ordenado do maior para o menor
+    df = pd.DataFrame(por_estado)
+
+    aba_regiao, aba_uf = st.tabs(["Regiões", "Estados"])
+    with aba_regiao:
+        regioes = api.agrupar_por_regiao(por_estado)
+        grafico_barras_horizontais(list(regioes), list(regioes.values()),
+                                   "Total de pessoas por região", "Região",
+                                   cores=CORES_REGIAO)
+    with aba_uf:
+        top = df.head(10)
+        grafico_barras_verticais(top["sigla"].tolist(), top["pessoas"].tolist(),
+                                 "10 estados com mais registros", "UF")
+
+    with st.expander("Ver tabela de dados"):
+        tabela = df.rename(columns={"sigla": "UF", "estado": "Estado",
+                                    "regiao": "Região", "pessoas": "Pessoas"})
+        st.dataframe(tabela[["UF", "Estado", "Região", "Pessoas"]],
+                     width="stretch", hide_index=True)
 
 
 # ---------- Abas ----------
 def aba_pesquisa():
     nome_digitado = st.text_input("Digite um nome próprio", key="busca",
-                                  placeholder="Ex.: Maria, João, Ana")
+                                  placeholder="Ex.: Maria, João, Ariel")
     if not nome_digitado:
         st.info("Digite um nome para ver as estatísticas.")
         return
@@ -62,33 +178,24 @@ def aba_pesquisa():
         if not decadas:
             st.warning(f"Nome “{nome_digitado}” não encontrado ou sem dados na API.")
             return
+        por_sexo = obter_por_sexo(nome)
+        sexo, porcentagem = api.sexo_predominante(por_sexo)
 
-        melhor = max(decadas, key=decadas.get)
-        col1, col2 = st.columns(2)  # em telas pequenas as colunas empilham
+        # Indicadores principais
+        col1, col2, col3 = st.columns(3)  # em telas pequenas as colunas empilham
         col1.metric("Total no Brasil", api.formatar_numero(api.total(decadas)))
-        col2.metric("Década mais popular", melhor)
+        col2.metric("Década mais popular", max(decadas, key=decadas.get))
+        col3.metric("Sexo predominante", sexo,
+                    f"{porcentagem:.1f}%".replace(".", ","), delta_color="off")
 
         st.subheader("Distribuição por década")
-        ordem = api.ordenar_decadas(decadas)
-        grafico_barras({d: decadas[d] for d in ordem}, f"{nome.title()} por década", "Década")
+        grafico_linha_decadas(decadas, f"Nascimentos de {nome.title()} por década")
+
+        st.subheader("Masculino × Feminino")
+        grafico_sexo(por_sexo)
 
         st.subheader("Distribuição geográfica")
-        with st.spinner("Consultando os 27 estados..."):
-            por_estado = obter_por_estado(nome)
-        ranking = sorted(por_estado.items(), key=lambda i: i[1][1], reverse=True)
-        regioes = api.agrupar_por_regiao(por_estado)
-
-        col_a, col_b = st.columns(2)
-        with col_a:
-            grafico_barras(dict(sorted(regioes.items(), key=lambda i: i[1], reverse=True)),
-                           "Por região", "Região")
-        with col_b:
-            grafico_barras({s: q for s, (_, q) in ranking}, "Por estado", "UF")
-
-        with st.expander("Ver tabela de dados"):
-            st.dataframe(pd.DataFrame(
-                [{"UF": s, "Região": r, "Pessoas": q} for s, (r, q) in ranking]),
-                width="stretch", hide_index=True)
+        secao_geografica(nome)
     except api.ErroConsulta as erro:
         st.error(str(erro))
 
